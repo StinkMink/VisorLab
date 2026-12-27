@@ -46,7 +46,7 @@ pub fn accepted(matches: &[Match], max_distance: f32, min_margin: f32) -> Option
     let first = matches.first()?;
     if !first.distance.is_finite() || first.distance > max_distance { return None; }
     if let Some(second) = matches.get(1) {
-        if second.distance - first.distance < min_margin { return None; }
+        if !second.distance.is_finite() || second.distance <= first.distance || second.distance - first.distance < min_margin { return None; }
     }
     Some(first)
 }
