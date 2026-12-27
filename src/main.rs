@@ -141,7 +141,7 @@ impl App {
         Ok(path)
     }
     fn diagnostic_report(&self) -> String {
-        let mut out = format!("Visor Lab 0.8.2 recognition diagnostics\nProfile: {}\nDataset: {}\n{}\nMax distance: {:.3} | Min margin: {:.3} | Stable samples: {}\nLive recognition: {}\n", self.profile_path, self.portrait_path, self.recognition_status, self.max_distance, self.min_margin, self.stable_samples, self.recognition_enabled);
+        let mut out = format!("Visor Lab 0.8.3 recognition diagnostics\nProfile: {}\nDataset: {}\n{}\nMax distance: {:.3} | Min margin: {:.3} | Stable samples: {}\nLive recognition: {}\n", self.profile_path, self.portrait_path, self.recognition_status, self.max_distance, self.min_margin, self.stable_samples, self.recognition_enabled);
         for (i, r) in self.regions.iter().enumerate().filter(|(_,r)| portrait_source(r)) {
             out.push_str(&format!("\n{} [{}] rect {:?}\n", r.name.trim(), r.kind, r.rect));
             if let Some(row) = self.recognition_rows.get(&i) {
@@ -263,7 +263,7 @@ impl eframe::App for App {
         if let Some(s) = notice { self.border_notice = s; }
         if let Some(e) = end { self.stop(); self.status = e; }
         egui::TopBottomPanel::top("header").show(ctx, |ui| {
-            ui.heading("VISOR LAB / Capture Studio"); ui.label("Prototype 0.8.2 · recognition diagnostics");
+            ui.heading("VISOR LAB / Capture Studio"); ui.label("Prototype 0.8.3 · recognition diagnostics");
         });
         egui::SidePanel::left("controls").default_width(240.0).show(ctx, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
