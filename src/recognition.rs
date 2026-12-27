@@ -5,7 +5,7 @@ const SIDE: usize = 32;
 #[derive(Clone)]
 pub struct Template { pub hero: String, pixels: Vec<u8> }
 #[derive(Clone, Debug, Default)]
-pub struct ResultRow { pub best: Option<(String, f32)>, pub second: Option<(String, f32)>, pub accepted: bool, pub stable: Option<String>, pending: Option<String>, streak: u32, misses: u32 }
+pub struct ResultRow { pub best: Option<(String, f32)>, pub second: Option<(String, f32)>, pub accepted: bool, pub reason: String, pub stable: Option<String>, pending: Option<String>, streak: u32, misses: u32 }
 
 /// Input is tightly packed RGBA, rect is normalized to the full frame.
 pub fn crop(rgba: &[u8], w: usize, h: usize, r: [f32; 4]) -> Option<Vec<u8>> {
@@ -58,6 +58,14 @@ impl ResultRow {
         self.accepted=match (&self.best,&self.second) {
             (Some((_,a)),Some((_,b))) => max.is_finite() && margin.is_finite() && max>=0. && max<=1. && margin>=0. && *a<=max && *b>*a && b-a>=margin,
             _ => false,
+        };
+        self.reason = match (&self.best, &self.second) {
+            (None, _) => "no templates".into(),
+            (_, None) => "need two distinct heroes".into(),
+            (Some((_, a)), Some((_, b))) if !max.is_finite() || !margin.is_finite() || max < 0. || max > 1. || margin < 0. => "invalid thresholds".into(),
+            (Some((_, a)), Some((_, _))) if *a > max => format!("distance {:.3} > {:.3}", a, max),
+            (Some((_, a)), Some((_, b))) if b <= a || b-a < margin => format!("margin {:.3} below required {:.3}", b-a, margin),
+            _ => "accepted".into(),
         };
         if self.accepted {
             let hero=self.best.as_ref().unwrap().0.clone(); self.misses=0;
