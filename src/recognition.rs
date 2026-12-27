@@ -1,7 +1,8 @@
 //! Offline portrait templates and conservative per-region recognition.
 use std::{collections::BTreeMap, fs, io::Read, path::Path};
 use crate::hero_db::HeroDatabase;
-const SIDE: usize = 32;
+const SIDE: usize = 48;
+const CHANNELS: usize = 3;
 #[derive(Clone)]
 pub struct Template { pub hero: String, pixels: Vec<u8> }
 #[derive(Clone, Debug, Default)]
@@ -11,12 +12,21 @@ pub struct ResultRow { pub best: Option<(String, f32)>, pub second: Option<(Stri
 pub fn crop(rgba: &[u8], w: usize, h: usize, r: [f32; 4]) -> Option<Vec<u8>> {
     if w == 0 || h == 0 || rgba.len() != w.checked_mul(h)?.checked_mul(4)? ||
         !r.iter().all(|v| v.is_finite() && *v >= 0.0 && *v <= 1.0) || r[2] <= r[0] || r[3] <= r[1] { return None; }
-    let mut out = Vec::with_capacity(SIDE * SIDE);
+    // Bilinear sampling keeps small captured portraits and larger references
+    // on the same grid without nearest-neighbor aliasing. Preserve RGB.
+    let mut out = Vec::with_capacity(SIDE * SIDE * CHANNELS);
     for y in 0..SIDE { for x in 0..SIDE {
-        let sx = (((r[0] as f64 + (r[2]-r[0]) as f64 * (x as f64+0.5)/SIDE as f64)*w as f64) as usize).min(w-1);
-        let sy = (((r[1] as f64 + (r[3]-r[1]) as f64 * (y as f64+0.5)/SIDE as f64)*h as f64) as usize).min(h-1);
-        let i=(sy*w+sx)*4;
-        out.push(((77*rgba[i] as u32+150*rgba[i+1] as u32+29*rgba[i+2] as u32+128)>>8) as u8);
+        let sx = ((r[0] as f64 + (r[2]-r[0]) as f64 * (x as f64+0.5)/SIDE as f64)*w as f64 - 0.5).clamp(0., (w-1) as f64);
+        let sy = ((r[1] as f64 + (r[3]-r[1]) as f64 * (y as f64+0.5)/SIDE as f64)*h as f64 - 0.5).clamp(0., (h-1) as f64);
+        let x0=sx.floor() as usize; let y0=sy.floor() as usize;
+        let x1=(x0+1).min(w-1); let y1=(y0+1).min(h-1);
+        let fx=sx-x0 as f64; let fy=sy-y0 as f64;
+        for c in 0..CHANNELS {
+            let at=|xx:usize, yy:usize| rgba[(yy*w+xx)*4+c] as f64;
+            let top=at(x0,y0)*(1.-fx)+at(x1,y0)*fx;
+            let bot=at(x0,y1)*(1.-fx)+at(x1,y1)*fx;
+            out.push((top*(1.-fy)+bot*fy).round() as u8);
+        }
     }} Some(out)
 }
 /// Each immediate subdirectory must exactly match a metadata key. PNG files
@@ -40,12 +50,37 @@ pub fn load(dir: &Path, db: &HeroDatabase) -> Result<(Vec<Template>, Vec<String>
     }
     Ok((templates,warnings))
 }
+// Compare RGB and local luminance gradients. A small translation search
+// tolerates minor crop alignment differences; a penalty favors exact alignment.
+fn distance(a: &[u8], b: &[u8]) -> f32 {
+    let mut best=f32::INFINITY;
+    for dy in -2i32..=2 { for dx in -2i32..=2 {
+        let mut color=0u64; let mut edge=0u64; let mut n=0u64;
+        let lum=|p:&[u8], i:usize| -> i32 {
+            (77*p[i] as i32+150*p[i+1] as i32+29*p[i+2] as i32)/256
+        };
+        for y in 2..SIDE-2 { for x in 2..SIDE-2 {
+            let i=(y*SIDE+x)*CHANNELS;
+            let j=(((y as i32+dy) as usize)*SIDE+(x as i32+dx) as usize)*CHANNELS;
+            for c in 0..CHANNELS { color+=u64::from(a[i+c].abs_diff(b[j+c])); }
+            let ax=lum(a,i+CHANNELS)-lum(a,i-CHANNELS);
+            let bx=lum(b,j+CHANNELS)-lum(b,j-CHANNELS);
+            let ay=lum(a,i+SIDE*CHANNELS)-lum(a,i-SIDE*CHANNELS);
+            let by=lum(b,j+SIDE*CHANNELS)-lum(b,j-SIDE*CHANNELS);
+            edge+=(ax-bx).unsigned_abs() as u64+(ay-by).unsigned_abs() as u64;
+            n+=1;
+        }}
+        let rgb=color as f32/(n as f32*3.*255.);
+        let gradient=edge as f32/(n as f32*4.*255.);
+        let score=0.75*rgb+0.25*gradient+0.001*(dx.abs()+dy.abs()) as f32;
+        best=best.min(score);
+    }} best
+}
 fn rank(pixels: &[u8], templates: &[Template]) -> Vec<(String,f32)> {
-    if pixels.len()!=SIDE*SIDE { return Vec::new(); }
+    if pixels.len()!=SIDE*SIDE*CHANNELS { return Vec::new(); }
     let mut best=BTreeMap::<String,f32>::new();
     for t in templates { if t.pixels.len()!=pixels.len() { continue; }
-        let sum: u64=pixels.iter().zip(&t.pixels).map(|(&a,&b)| u64::from(a.abs_diff(b))).sum();
-        let d=sum as f32/(pixels.len() as f32*255.0);
+        let d=distance(pixels,&t.pixels);
         best.entry(t.hero.clone()).and_modify(|v| *v=v.min(d)).or_insert(d);
     }
     let mut out: Vec<_>=best.into_iter().collect();
@@ -84,14 +119,14 @@ impl ResultRow {
     #[test] fn crop_validates_and_samples() {
         assert!(crop(&[],0,0,[0.,0.,1.,1.]).is_none());
         assert!(crop(&[0;4],1,1,[0.,0.,f32::NAN,1.]).is_none());
-        let p=crop(&[255,0,0,255],1,1,[0.,0.,1.,1.]).unwrap(); assert!(p.iter().all(|&x| x==77));
+        let p=crop(&[255,0,0,255],1,1,[0.,0.,1.,1.]).unwrap(); assert!(p.chunks_exact(3).all(|x| x==[255,0,0]));
     }
     #[test] fn decisions_require_margin_and_stability() {
-        let mut t=vec![Template{hero:"Ana".into(),pixels:vec![0;1024]},Template{hero:"Ashe".into(),pixels:vec![255;1024]}];
-        let mut r=ResultRow::default(); r.observe(&[0;1024],&t,0.1,0.1,2); assert!(r.stable.is_none());
-        r.observe(&[0;1024],&t,0.1,0.1,2); assert_eq!(r.stable.as_deref(),Some("Ana"));
-        t[1].pixels=vec![0;1024]; r.observe(&[0;1024],&t,0.1,0.,2); assert!(!r.accepted);
-        r.observe(&[0;1024],&t,0.1,0.,2); assert!(r.stable.is_none());
+        let mut t=vec![Template{hero:"Ana".into(),pixels:vec![0;SIDE*SIDE*CHANNELS]},Template{hero:"Ashe".into(),pixels:vec![255;SIDE*SIDE*CHANNELS]}];
+        let mut r=ResultRow::default(); r.observe(&vec![0;SIDE*SIDE*CHANNELS],&t,0.1,0.1,2); assert!(r.stable.is_none());
+        r.observe(&vec![0;SIDE*SIDE*CHANNELS],&t,0.1,0.1,2); assert_eq!(r.stable.as_deref(),Some("Ana"));
+        t[1].pixels=vec![0;SIDE*SIDE*CHANNELS]; r.observe(&vec![0;SIDE*SIDE*CHANNELS],&t,0.1,0.,2); assert!(!r.accepted);
+        r.observe(&vec![0;SIDE*SIDE*CHANNELS],&t,0.1,0.,2); assert!(r.stable.is_none());
     }
 }
 
