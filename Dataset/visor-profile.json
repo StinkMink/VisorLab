@@ -1,0 +1,224 @@
+{
+  "regions": [
+    {
+      "name": "Full Scoreboard",
+      "kind": "Scoreboard stat",
+      "rect": [
+        0.16348939,
+        0.13835263,
+        0.597249,
+        0.86121833
+      ]
+    },
+    {
+      "name": "Friendly 2",
+      "kind": "Scoreboard stat",
+      "rect": [
+        0.16650578,
+        0.23702273,
+        0.5948359,
+        0.29708278
+      ]
+    },
+    {
+      "name": "Friendly 1 ",
+      "kind": "Scoreboard stat",
+      "rect": [
+        0.1658301,
+        0.17481768,
+        0.59416026,
+        0.2348777
+      ]
+    },
+    {
+      "name": "Friendly 5",
+      "kind": "Scoreboard stat",
+      "rect": [
+        0.16515443,
+        0.42256543,
+        0.5934846,
+        0.48262548
+      ]
+    },
+    {
+      "name": "Friendly 3",
+      "kind": "Scoreboard stat",
+      "rect": [
+        0.16508204,
+        0.29708278,
+        0.5934122,
+        0.35714284
+      ]
+    },
+    {
+      "name": "Friendly 4",
+      "kind": "Scoreboard stat",
+      "rect": [
+        0.16319983,
+        0.35714287,
+        0.5915299,
+        0.41720292
+      ]
+    },
+    {
+      "name": "Enemy 1",
+      "kind": "Scoreboard stat",
+      "rect": [
+        0.16508204,
+        0.5501931,
+        0.59341216,
+        0.6102531
+      ]
+    },
+    {
+      "name": "Enemy 2",
+      "kind": "Scoreboard stat",
+      "rect": [
+        0.16500965,
+        0.6102531,
+        0.5933398,
+        0.6703132
+      ]
+    },
+    {
+      "name": "Enemy3",
+      "kind": "Scoreboard stat",
+      "rect": [
+        0.16554053,
+        0.67138565,
+        0.59387064,
+        0.7314458
+      ]
+    },
+    {
+      "name": "Enemy4",
+      "kind": "Other",
+      "rect": [
+        0.16607143,
+        0.7335907,
+        0.59440154,
+        0.7936508
+      ]
+    },
+    {
+      "name": "Enemy 5",
+      "kind": "Scoreboard stat",
+      "rect": [
+        0.16599904,
+        0.7957958,
+        0.5943292,
+        0.8558559
+      ]
+    },
+    {
+      "name": "New region",
+      "kind": "Friendly ultimate",
+      "rect": [
+        0.41023165,
+        0.26490775,
+        0.49891406,
+        0.45045045
+      ]
+    },
+    {
+      "name": "Player Ult Ready",
+      "kind": "Friendly ultimate",
+      "rect": [
+        0.45306465,
+        0.74967825,
+        0.55622584,
+        0.95667094
+      ]
+    },
+    {
+      "name": "Friendly Ult Ready",
+      "kind": "Friendly ultimate",
+      "rect": [
+        0.16529922,
+        0.17374517,
+        0.23950288,
+        0.23487774
+      ]
+    },
+    {
+      "name": "Friendly Ult Ready 1",
+      "kind": "Friendly ultimate",
+      "rect": [
+        0.16522683,
+        0.23487777,
+        0.2394305,
+        0.29601032
+      ]
+    },
+    {
+      "name": "Friendly Ult Ready 2",
+      "kind": "Friendly ultimate",
+      "rect": [
+        0.16515444,
+        0.2960103,
+        0.23935808,
+        0.35714284
+      ]
+    },
+    {
+      "name": "Friendly Ult Ready 3",
+      "kind": "Friendly ultimate",
+      "rect": [
+        0.16568533,
+        0.35714284,
+        0.239889,
+        0.4182754
+      ]
+    },
+    {
+      "name": "Friendly Ult Ready 4",
+      "kind": "Health",
+      "rect": [
+        0.16500965,
+        0.42149287,
+        0.23921332,
+        0.48262545
+      ]
+    },
+    {
+      "name": "Enemy Damage Critical",
+      "kind": "Health",
+      "rect": [
+        0.44341213,
+        0.3249678,
+        0.530888,
+        0.43221793
+      ]
+    },
+    {
+      "name": "Objective",
+      "kind": "Objective",
+      "rect": [
+        0.37041503,
+        0.027885027,
+        0.6262065,
+        0.12762763
+      ]
+    },
+    {
+      "name": "Player Health",
+      "kind": "Health",
+      "rect": [
+        0.016288608,
+        0.79579574,
+        0.22804053,
+        0.95667094
+      ]
+    },
+    {
+      "name": "Kill Feed",
+      "kind": "Kill feed",
+      "rect": [
+        0.7655646,
+        0.023595022,
+        1.0,
+        0.29601026
+      ]
+    }
+  ]
+}
