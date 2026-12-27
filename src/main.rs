@@ -96,7 +96,7 @@ struct App {
     edit_drag: Option<EditDrag>, copies: usize, axis: usize, step_x: f32, step_y: f32, prefix: String, start_number: usize,
     recognition_enabled: bool, portrait_path: String, templates: Vec<recognition::Template>,
     recognition_status: String, recognition_rows: BTreeMap<usize, recognition::ResultRow>,
-    recognition_signature: String, max_distance: f32, min_margin: f32, stable_samples: u32,
+    last_recognition: Option<Instant>, recognition_signature: String, max_distance: f32, min_margin: f32, stable_samples: u32,
     last_frame: Option<Preview>, diagnostic_status: String,
     drawing: bool, drag_start: Option<egui::Pos2>, profile_path: String, editor_status: String,
 }
@@ -109,7 +109,7 @@ impl Default for App {
         last_frame: None, diagnostic_status: String::new(),
         recognition_enabled: false, portrait_path: "Dataset/CharacterDatabase-filtered.zip".into(), templates: Vec::new(),
         recognition_status: "Load the bundled dataset ZIP to begin".into(), recognition_rows: BTreeMap::new(),
-        recognition_signature: String::new(), max_distance: 0.18, min_margin: 0.04, stable_samples: 3 };
+        last_recognition: None, recognition_signature: String::new(), max_distance: 0.18, min_margin: 0.04, stable_samples: 3 };
         app.reload_portraits();
         app
     }
@@ -141,7 +141,7 @@ impl App {
         Ok(path)
     }
     fn diagnostic_report(&self) -> String {
-        let mut out = format!("Visor Lab 0.8.3 recognition diagnostics\nProfile: {}\nDataset: {}\n{}\nMax distance: {:.3} | Min margin: {:.3} | Stable samples: {}\nLive recognition: {}\n", self.profile_path, self.portrait_path, self.recognition_status, self.max_distance, self.min_margin, self.stable_samples, self.recognition_enabled);
+        let mut out = format!("Visor Lab 0.8.4 recognition diagnostics\nProfile: {}\nDataset: {}\n{}\nMax distance: {:.3} | Min margin: {:.3} | Stable samples: {}\nLive recognition: {}\n", self.profile_path, self.portrait_path, self.recognition_status, self.max_distance, self.min_margin, self.stable_samples, self.recognition_enabled);
         for (i, r) in self.regions.iter().enumerate().filter(|(_,r)| portrait_source(r)) {
             out.push_str(&format!("\n{} [{}] rect {:?}\n", r.name.trim(), r.kind, r.rect));
             if let Some(row) = self.recognition_rows.get(&i) {
@@ -234,7 +234,8 @@ impl eframe::App for App {
             if let Some(f) = latest {
                 let due = self.freeze_at.map_or(false, |deadline| f.captured >= deadline);
                 if !self.frozen {
-                    if self.recognition_enabled {
+                    if self.recognition_enabled && self.last_recognition.map_or(true, |t| t.elapsed() >= std::time::Duration::from_millis(500)) {
+                        self.last_recognition = Some(Instant::now());
                         // Region edits, profile changes and threshold changes invalidate history.
                         let signature = format!("{}|{}|{}|{}", serde_json::to_string(&self.regions).unwrap_or_default(), self.max_distance, self.min_margin, self.stable_samples);
                         if signature != self.recognition_signature { self.recognition_rows.clear(); self.recognition_signature = signature; }
@@ -263,7 +264,7 @@ impl eframe::App for App {
         if let Some(s) = notice { self.border_notice = s; }
         if let Some(e) = end { self.stop(); self.status = e; }
         egui::TopBottomPanel::top("header").show(ctx, |ui| {
-            ui.heading("VISOR LAB / Capture Studio"); ui.label("Prototype 0.8.3 · recognition diagnostics");
+            ui.heading("VISOR LAB / Capture Studio"); ui.label("Prototype 0.8.4 · recognition diagnostics");
         });
         egui::SidePanel::left("controls").default_width(240.0).show(ctx, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
@@ -299,7 +300,7 @@ impl eframe::App for App {
             if ui.button("Load / reload portraits").clicked() { self.reload_portraits(); }
             ui.label(&self.recognition_status);
             if ui.checkbox(&mut self.recognition_enabled, "Enable live recognition").changed() {
-                self.recognition_rows.clear(); self.recognition_signature.clear();
+                self.recognition_rows.clear(); self.recognition_signature.clear(); self.last_recognition = None;
             }
             ui.add(egui::Slider::new(&mut self.max_distance, 0.0..=1.0).text("Max distance"));
             ui.add(egui::Slider::new(&mut self.min_margin, 0.0..=1.0).text("Min margin"));
