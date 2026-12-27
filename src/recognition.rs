@@ -95,6 +95,10 @@ fn rank(pixels: &[u8], templates: &[Template]) -> Vec<(String,f32)> {
     out.sort_by(|a,b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(&b.0))); out
 }
 impl ResultRow {
+    pub fn hold_respawning(&mut self) {
+        self.pending=None; self.streak=0; self.misses=0; self.accepted=false;
+        self.best=None; self.second=None; self.reason="respawning (identity retained)".into();
+    }
     pub fn observe(&mut self, pixels: &[u8], templates: &[Template], max: f32, margin: f32, required: u32) {
         let ranked=rank(pixels,templates);
         self.best=ranked.first().cloned(); self.second=ranked.get(1).cloned();
