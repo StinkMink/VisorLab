@@ -1,38 +1,22 @@
-//! 0.8.6 state policy. Overlay classification is not yet implemented.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PortraitState { Unknown, Alive, Respawning, Concealed }
-#[derive(Clone, Debug, Default)]
-pub struct PortraitTracker {
-    pub state: Option<PortraitState>,
-    pub last_confirmed: Option<String>,
-    candidate: Option<String>,
-    streak: u32,
-}
-impl PortraitTracker {
-    pub fn observe(&mut self, overlay: Option<PortraitState>, accepted: Option<&str>, required: u32) {
-        if let Some(state @ (PortraitState::Respawning | PortraitState::Concealed)) = overlay {
-            self.state = Some(state); self.candidate = None; self.streak = 0; return;
-        }
-        if let Some(hero) = accepted {
-            if self.candidate.as_deref() == Some(hero) { self.streak = self.streak.saturating_add(1); }
-            else { self.candidate = Some(hero.to_owned()); self.streak = 1; }
-            if self.streak >= required.max(1) {
-                self.last_confirmed = self.candidate.clone(); self.state = Some(PortraitState::Alive);
-            } else { self.state = Some(PortraitState::Unknown); }
-        } else {
-            self.candidate = None; self.streak = 0; self.state = Some(PortraitState::Unknown);
-        }
-    }
-    pub fn reset(&mut self) { *self = Self::default(); }
+//! Experimental shared countdown-ring detector; validate against live captures.
+pub fn respawning(p: &[u8]) -> bool {
+    if p.len()!=48*48*3 { return false; }
+    let (mut white,mut red,mut ring,mut center)=(0usize,0usize,0usize,0usize);
+    for y in 0..48 { for x in 0..48 {
+        let dx=(x as f32+0.5-24.)/24.; let dy=(y as f32+0.5-24.)/24.;
+        let d=(dx*dx+dy*dy).sqrt(); let i=(y*48+x)*3;
+        let (r,g,b)=(p[i],p[i+1],p[i+2]);
+        let light=r.min(g).min(b)>175 && r.max(g).max(b)-r.min(g).min(b)<55;
+        let crimson=r>115 && r as i16>g as i16+45 && r as i16>b as i16+35;
+        if (0.43..=0.61).contains(&d) { ring+=1; if light {white+=1;} if crimson {red+=1;} }
+        if d<0.26 && light {center+=1;}
+    }}
+    ring>0 && white*100>=ring*18 && red*100>=ring*10 && (white+red)*100>=ring*48 && center>=3
 }
 #[cfg(test)] mod tests {
     use super::*;
-    #[test] fn death_and_switch() {
-        let mut t=PortraitTracker::default();
-        t.observe(None,Some("Ana"),2); t.observe(None,Some("Ana"),2);
-        t.observe(Some(PortraitState::Respawning),Some("Mercy"),2);
-        assert_eq!(t.last_confirmed.as_deref(),Some("Ana"));
-        t.observe(None,Some("Mercy"),2); assert_eq!(t.last_confirmed.as_deref(),Some("Ana"));
-        t.observe(None,Some("Mercy"),2); assert_eq!(t.last_confirmed.as_deref(),Some("Mercy"));
+    #[test] fn rejects_plain() {
+        assert!(!respawning(&[])); assert!(!respawning(&vec![0;48*48*3]));
+        assert!(!respawning(&vec![255;48*48*3]));
     }
 }
