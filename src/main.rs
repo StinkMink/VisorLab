@@ -12,6 +12,7 @@ use windows_capture::{capture::{Context, GraphicsCaptureApiHandler}, frame::Fram
     MinimumUpdateIntervalSettings, DirtyRegionSettings}, window::Window};
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
+#[derive(Clone)]
 struct Preview { width: usize, height: usize, rgba: Vec<u8>, captured: Instant }
 enum Event { Frame(Preview), Status(String), End(String) }
 struct Flags { tx: mpsc::SyncSender<Event>, stop: Arc<AtomicBool>, interval: Duration }
@@ -96,6 +97,7 @@ struct App {
     recognition_enabled: bool, portrait_path: String, templates: Vec<recognition::Template>,
     recognition_status: String, recognition_rows: BTreeMap<usize, recognition::ResultRow>,
     recognition_signature: String, max_distance: f32, min_margin: f32, stable_samples: u32,
+    last_frame: Option<Preview>, diagnostic_status: String,
     drawing: bool, drag_start: Option<egui::Pos2>, profile_path: String, editor_status: String,
 }
 impl Default for App {
@@ -104,6 +106,7 @@ impl Default for App {
         region_name: "New region".into(), kind: KINDS[0].into(), frozen: false, freeze_at: None, freeze_delay: 5, drawing: false, drag_start: None,
         edit_drag: None, copies: 4, axis: 0, step_x: 0.05, step_y: 0.0, prefix: "".into(), start_number: 1,
         profile_path: "data/visor-profile.json".into(), editor_status: String::new(),
+        last_frame: None, diagnostic_status: String::new(),
         recognition_enabled: false, portrait_path: "Dataset/CharacterDatabase-filtered.zip".into(), templates: Vec::new(),
         recognition_status: "Load the bundled dataset ZIP to begin".into(), recognition_rows: BTreeMap::new(),
         recognition_signature: String::new(), max_distance: 0.18, min_margin: 0.04, stable_samples: 3 };
@@ -112,6 +115,31 @@ impl Default for App {
     }
 }
 impl App {
+    fn export_diagnostics(&self) -> Result<String, String> {
+        use std::io::{Cursor, Write};
+        let f = self.last_frame.as_ref().ok_or("No captured frame")?;
+        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|e| e.to_string())?.as_millis();
+        let path = format!("visor-diagnostics-{stamp}.zip");
+        let file = std::fs::File::create(&path).map_err(|e| e.to_string())?;
+        let mut zip = zip::ZipWriter::new(file);
+        let options = zip::write::FileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        zip.start_file("report.txt", options).map_err(|e| e.to_string())?;
+        zip.write_all(self.diagnostic_report().as_bytes()).map_err(|e| e.to_string())?;
+        for (i,r) in self.regions.iter().enumerate().filter(|(_,r)| portrait_source(r)) {
+            let x = ((r.rect[0]*f.width as f32).floor() as usize).min(f.width-1);
+            let y = ((r.rect[1]*f.height as f32).floor() as usize).min(f.height-1);
+            let right = ((r.rect[2]*f.width as f32).ceil() as usize).min(f.width).max(x+1);
+            let bottom = ((r.rect[3]*f.height as f32).ceil() as usize).min(f.height).max(y+1);
+            let mut rgba = Vec::new();
+            for yy in y..bottom { rgba.extend_from_slice(&f.rgba[(yy*f.width+x)*4..(yy*f.width+right)*4]); }
+            let mut png = Cursor::new(Vec::new());
+            image::write_buffer_with_format(&mut png, &rgba, (right-x) as u32, (bottom-y) as u32, image::ColorType::Rgba8, image::ImageFormat::Png).map_err(|e| e.to_string())?;
+            zip.start_file(format!("portraits/region-{i}.png"), options).map_err(|e| e.to_string())?;
+            zip.write_all(png.get_ref()).map_err(|e| e.to_string())?;
+        }
+        zip.finish().map_err(|e| e.to_string())?;
+        Ok(path)
+    }
     fn diagnostic_report(&self) -> String {
         let mut out = format!("Visor Lab 0.8.2 recognition diagnostics\nProfile: {}\nDataset: {}\n{}\nMax distance: {:.3} | Min margin: {:.3} | Stable samples: {}\nLive recognition: {}\n", self.profile_path, self.portrait_path, self.recognition_status, self.max_distance, self.min_margin, self.stable_samples, self.recognition_enabled);
         for (i, r) in self.regions.iter().enumerate().filter(|(_,r)| portrait_source(r)) {
@@ -149,7 +177,7 @@ impl App {
     }
     fn start(&mut self) {
         self.stop();
-        self.texture = None; self.frozen = false; self.drag_start = None; self.edit_drag = None;
+        self.texture = None; self.last_frame = None; self.frozen = false; self.drag_start = None; self.edit_drag = None;
         self.border_notice.clear();
         let window = match find_game() { Ok(w) => w, Err(e) => { self.status = e; return; } };
         let title = window.title().unwrap_or_else(|_| "Overwatch".into());
@@ -217,6 +245,7 @@ impl eframe::App for App {
                             } else { self.recognition_rows.remove(&i); }
                         }
                     }
+                    self.last_frame = Some(f.clone());
                     let image = egui::ColorImage::from_rgba_unmultiplied([f.width, f.height], &f.rgba);
                     if let Some(t) = &mut self.texture { t.set(image, egui::TextureOptions::LINEAR); }
                     else { self.texture = Some(ctx.load_texture("game", image, egui::TextureOptions::LINEAR)); }
@@ -279,6 +308,12 @@ impl eframe::App for App {
             if ui.button("Copy recognition diagnostics").clicked() {
                 ctx.copy_text(self.diagnostic_report());
             }
+            if ui.add_enabled(self.last_frame.is_some(), egui::Button::new("Export portrait crops + report")).clicked() {
+                self.diagnostic_status = match self.export_diagnostics() {
+                    Ok(path) => format!("Saved {path}"), Err(e) => format!("Export failed: {e}"),
+                };
+            }
+            if !self.diagnostic_status.is_empty() { ui.label(&self.diagnostic_status); }
             if self.recognition_enabled {
                 let sources = self.regions.iter().filter(|r| portrait_source(r)).count();
                 ui.label(format!("Portrait sources: {sources}"));
