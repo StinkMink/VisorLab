@@ -2,6 +2,7 @@
 use eframe::egui;
 mod hero_db;
 mod recognition;
+mod portrait_state;
 use std::collections::BTreeMap;
 use hero_db::HeroDatabase;
 use std::sync::{mpsc, Arc, atomic::{AtomicBool, Ordering}};
@@ -77,9 +78,7 @@ const KINDS: [&str; 9] = ["Friendly portrait", "Enemy portrait", "Friendly ultim
 // Reuse ultimate-read crops; never treat a full statistics row as a portrait.
 fn portrait_source(r: &Region) -> bool {
     match r.kind.as_str() {
-        "Friendly portrait" | "Enemy portrait" | "Enemy ultimate" => true,
-        "Friendly ultimate" => r.name.trim().to_ascii_lowercase().starts_with("friendly ult"),
-        "Health" => r.name.trim().eq_ignore_ascii_case("Friendly Ult Ready 4"),
+        "Friendly portrait" | "Enemy portrait" => true,
         _ => false,
     }
 }
@@ -94,6 +93,7 @@ struct App {
     regions: Vec<Region>, selected: Option<usize>, region_name: String, kind: String,
     frozen: bool, freeze_at: Option<Instant>, freeze_delay: u64,
     edit_drag: Option<EditDrag>, copies: usize, axis: usize, step_x: f32, step_y: f32, prefix: String, start_number: usize,
+    respawning: BTreeMap<usize, bool>,
     recognition_enabled: bool, portrait_path: String, templates: Vec<recognition::Template>,
     recognition_status: String, recognition_rows: BTreeMap<usize, recognition::ResultRow>,
     last_recognition: Option<Instant>, recognition_signature: String, max_distance: f32, min_margin: f32, stable_samples: u32,
@@ -107,7 +107,7 @@ impl Default for App {
         edit_drag: None, copies: 4, axis: 0, step_x: 0.05, step_y: 0.0, prefix: "".into(), start_number: 1,
         profile_path: "data/visor-profile.json".into(), editor_status: String::new(),
         last_frame: None, diagnostic_status: String::new(),
-        recognition_enabled: false, portrait_path: "Dataset/CharacterDatabase-filtered.zip".into(), templates: Vec::new(),
+        respawning: BTreeMap::new(), recognition_enabled: false, portrait_path: "Dataset/CharacterDatabase-filtered.zip".into(), templates: Vec::new(),
         recognition_status: "Load the bundled dataset ZIP to begin".into(), recognition_rows: BTreeMap::new(),
         last_recognition: None, recognition_signature: String::new(), max_distance: 0.18, min_margin: 0.04, stable_samples: 3 };
         app.reload_portraits();
@@ -141,10 +141,11 @@ impl App {
         Ok(path)
     }
     fn diagnostic_report(&self) -> String {
-        let mut out = format!("Visor Lab 0.8.5 recognition diagnostics\nProfile: {}\nDataset: {}\n{}\nMax distance: {:.3} | Min margin: {:.3} | Stable samples: {}\nLive recognition: {}\n", self.profile_path, self.portrait_path, self.recognition_status, self.max_distance, self.min_margin, self.stable_samples, self.recognition_enabled);
+        let mut out = format!("Visor Lab 0.8.6 recognition diagnostics\nProfile: {}\nDataset: {}\n{}\nMax distance: {:.3} | Min margin: {:.3} | Stable samples: {}\nLive recognition: {}\n", self.profile_path, self.portrait_path, self.recognition_status, self.max_distance, self.min_margin, self.stable_samples, self.recognition_enabled);
         for (i, r) in self.regions.iter().enumerate().filter(|(_,r)| portrait_source(r)) {
             out.push_str(&format!("\n{} [{}] rect {:?}\n", r.name.trim(), r.kind, r.rect));
             if let Some(row) = self.recognition_rows.get(&i) {
+                out.push_str(&format!("Respawn overlay: {}\n", self.respawning.get(&i).copied().unwrap_or(false)));
                 out.push_str(&format!("Stable: {} | {}\n", row.stable.as_deref().unwrap_or("Unknown"), row.reason));
                 if let Some((n,d)) = &row.best { out.push_str(&format!("Best: {n} {d:.4}\n")); }
                 if let Some((n,d)) = &row.second { out.push_str(&format!("Next: {n} {d:.4}\n")); }
@@ -160,7 +161,7 @@ impl App {
                     let count = templates.len();
                     let heroes = templates.iter().map(|t| t.hero.as_str()).collect::<std::collections::BTreeSet<_>>().len();
                     self.templates = templates;
-                    self.recognition_rows.clear(); self.recognition_signature.clear();
+                    self.recognition_rows.clear(); self.respawning.clear(); self.recognition_signature.clear();
                     self.recognition_status = format!("{count} templates loaded · {heroes} heroes");
                     if count == 0 { self.recognition_status.push_str(" · Recognition needs at least two distinct heroes"); }
                     if !warnings.is_empty() { self.recognition_status.push_str(&format!(" · {} warnings: {}", warnings.len(), warnings.join("; "))); }
@@ -173,7 +174,7 @@ impl App {
         if let Some(s) = self.stop.take() { s.store(true, Ordering::SeqCst); }
         self.rx = None;
         self.freeze_at = None;
-        self.recognition_rows.clear(); self.recognition_signature.clear();
+        self.recognition_rows.clear(); self.respawning.clear(); self.recognition_signature.clear();
     }
     fn start(&mut self) {
         self.stop();
@@ -238,12 +239,16 @@ impl eframe::App for App {
                         self.last_recognition = Some(Instant::now());
                         // Region edits, profile changes and threshold changes invalidate history.
                         let signature = format!("{}|{}|{}|{}", serde_json::to_string(&self.regions).unwrap_or_default(), self.max_distance, self.min_margin, self.stable_samples);
-                        if signature != self.recognition_signature { self.recognition_rows.clear(); self.recognition_signature = signature; }
+                        if signature != self.recognition_signature { self.recognition_rows.clear(); self.respawning.clear(); self.recognition_signature = signature; }
                         for (i, r) in self.regions.iter().enumerate() {
                             if !portrait_source(r) { continue; }
                             if let Some(pixels) = recognition::crop(&f.rgba, f.width, f.height, r.rect) {
-                                self.recognition_rows.entry(i).or_default().observe(&pixels, &self.templates, self.max_distance, self.min_margin, self.stable_samples);
-                            } else { self.recognition_rows.remove(&i); }
+                                let dead = portrait_state::respawning(&pixels);
+                                self.respawning.insert(i, dead);
+                                let row = self.recognition_rows.entry(i).or_default();
+                                if dead { row.hold_respawning(); }
+                                else { row.observe(&pixels, &self.templates, self.max_distance, self.min_margin, self.stable_samples); }
+                            } else { self.recognition_rows.remove(&i); self.respawning.remove(&i); }
                         }
                     }
                     self.last_frame = Some(f.clone());
@@ -264,7 +269,7 @@ impl eframe::App for App {
         if let Some(s) = notice { self.border_notice = s; }
         if let Some(e) = end { self.stop(); self.status = e; }
         egui::TopBottomPanel::top("header").show(ctx, |ui| {
-            ui.heading("VISOR LAB / Capture Studio"); ui.label("Prototype 0.8.5 · recognition diagnostics");
+            ui.heading("VISOR LAB / Capture Studio"); ui.label("0.8.6 · experimental respawn detection");
         });
         egui::SidePanel::left("controls").default_width(240.0).show(ctx, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
@@ -300,7 +305,7 @@ impl eframe::App for App {
             if ui.button("Load / reload portraits").clicked() { self.reload_portraits(); }
             ui.label(&self.recognition_status);
             if ui.checkbox(&mut self.recognition_enabled, "Enable live recognition").changed() {
-                self.recognition_rows.clear(); self.recognition_signature.clear(); self.last_recognition = None;
+                self.recognition_rows.clear(); self.respawning.clear(); self.recognition_signature.clear(); self.last_recognition = None;
             }
             ui.add(egui::Slider::new(&mut self.max_distance, 0.0..=1.0).text("Max distance"));
             ui.add(egui::Slider::new(&mut self.min_margin, 0.0..=1.0).text("Min margin"));
@@ -325,7 +330,7 @@ impl eframe::App for App {
                         if let Some(row) = self.recognition_rows.get(&i) {
                             let best = row.best.as_ref().map(|(n,d)| format!("{n} {d:.3}")).unwrap_or_else(|| "none".into());
                             let second = row.second.as_ref().map(|(n,d)| format!("{n} {d:.3}")).unwrap_or_else(|| "none".into());
-                            ui.label(format!("{}: {} | best {} | next {} | {}", region.name.trim(), row.stable.as_deref().unwrap_or("Unknown"), best, second, row.reason));
+                            ui.label(format!("{}: {} | best {} | next {} | {}", region.name.trim(), if self.respawning.get(&i)==Some(&true) { "Respawning" } else { row.stable.as_deref().unwrap_or("Unknown") }, best, second, row.reason));
                         } else { ui.label(format!("{}: waiting for frame", region.name.trim())); }
                     }
                 });
@@ -463,7 +468,7 @@ impl eframe::App for App {
                     painter.text(rr.left_top(), egui::Align2::LEFT_BOTTOM, &r.name, egui::FontId::proportional(13.0), color);
                     if self.recognition_enabled && portrait_source(r) {
                         if let Some(row) = self.recognition_rows.get(&i) {
-                            let label = row.stable.as_deref().unwrap_or("Unknown");
+                            let label = if self.respawning.get(&i)==Some(&true) { "Respawning" } else { row.stable.as_deref().unwrap_or("Unknown") };
                             painter.text(rr.left_bottom(), egui::Align2::LEFT_TOP, label, egui::FontId::proportional(14.0), egui::Color32::WHITE);
                         }
                     }
