@@ -121,6 +121,19 @@ impl ResultRow {
         assert!(crop(&[0;4],1,1,[0.,0.,f32::NAN,1.]).is_none());
         let p=crop(&[255,0,0,255],1,1,[0.,0.,1.,1.]).unwrap(); assert!(p.chunks_exact(3).all(|x| x==[255,0,0]));
     }
+    #[test] fn color_distinguishes_equal_luminance() {
+        let red=crop(&[255,0,0,255],1,1,[0.,0.,1.,1.]).unwrap();
+        let green=crop(&[0,131,0,255],1,1,[0.,0.,1.,1.]).unwrap();
+        let templates=vec![Template{hero:"Red".into(),pixels:red.clone()},
+                           Template{hero:"Green".into(),pixels:green}];
+        let ranked=rank(&red,&templates);
+        assert_eq!(ranked[0].0,"Red");
+        assert_eq!(ranked[0].1,0.);
+        assert!(ranked[1].1>0.);
+    }
+    #[test] fn invalid_feature_length_is_rejected() {
+        assert!(rank(&[0;4],&[]).is_empty());
+    }
     #[test] fn decisions_require_margin_and_stability() {
         let mut t=vec![Template{hero:"Ana".into(),pixels:vec![0;SIDE*SIDE*CHANNELS]},Template{hero:"Ashe".into(),pixels:vec![255;SIDE*SIDE*CHANNELS]}];
         let mut r=ResultRow::default(); r.observe(&vec![0;SIDE*SIDE*CHANNELS],&t,0.1,0.1,2); assert!(r.stable.is_none());
