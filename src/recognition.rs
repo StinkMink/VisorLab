@@ -57,7 +57,8 @@ fn distance(a: &[u8], b: &[u8], dx:i32, dy:i32) -> f32 {
     let lum=|p:&[u8], i:usize| -> i32 {
         (77*p[i] as i32+150*p[i+1] as i32+29*p[i+2] as i32)/256
     };
-    for y in 2..SIDE-2 { for x in 2..SIDE-2 {
+    // Keep a one-pixel gradient border even at the maximum +/-2 offset.
+    for y in 3..SIDE-3 { for x in 3..SIDE-3 {
         let i=(y*SIDE+x)*CHANNELS;
         let j=(((y as i32+dy) as usize)*SIDE+(x as i32+dx) as usize)*CHANNELS;
         for c in 0..CHANNELS { color+=u64::from(a[i+c].abs_diff(b[j+c])); }
@@ -127,6 +128,13 @@ impl ResultRow {
         assert!(crop(&[],0,0,[0.,0.,1.,1.]).is_none());
         assert!(crop(&[0;4],1,1,[0.,0.,f32::NAN,1.]).is_none());
         let p=crop(&[255,0,0,255],1,1,[0.,0.,1.,1.]).unwrap(); assert!(p.chunks_exact(3).all(|x| x==[255,0,0]));
+    }
+    #[test] fn all_alignment_offsets_are_in_bounds() {
+        let a=vec![0;SIDE*SIDE*CHANNELS];
+        let b=vec![255;SIDE*SIDE*CHANNELS];
+        for dy in -2..=2 { for dx in -2..=2 {
+            assert!(distance(&a,&b,dx,dy).is_finite());
+        }}
     }
     #[test] fn color_distinguishes_equal_luminance() {
         let red=crop(&[255,0,0,255],1,1,[0.,0.,1.,1.]).unwrap();
