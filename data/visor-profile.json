@@ -62,7 +62,7 @@
     },
     {
       "name": "Friendly Ultimate 1",
-      "kind": "Friendly portrait",
+      "kind": "Friendly ultimate",
       "rect": [
         0.21537161,
         0.17481768,
@@ -72,7 +72,7 @@
     },
     {
       "name": "Friendly Ultimate 5",
-      "kind": "Friendly portrait",
+      "kind": "Friendly ultimate",
       "rect": [
         0.21469593,
         0.4182754,
@@ -82,7 +82,7 @@
     },
     {
       "name": "Friendly Ultimate 2",
-      "kind": "Friendly portrait",
+      "kind": "Friendly ultimate",
       "rect": [
         0.2158301,
         0.23595023,
@@ -92,7 +92,7 @@
     },
     {
       "name": "Friendly Ultimate 3",
-      "kind": "Friendly portrait",
+      "kind": "Friendly ultimate",
       "rect": [
         0.21575773,
         0.29601032,
@@ -102,7 +102,7 @@
     },
     {
       "name": "Friendly Ultimate 4",
-      "kind": "Friendly portrait",
+      "kind": "Friendly ultimate",
       "rect": [
         0.21628861,
         0.3571428,
