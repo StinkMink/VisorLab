@@ -52,38 +52,45 @@ pub fn load(dir: &Path, db: &HeroDatabase) -> Result<(Vec<Template>, Vec<String>
 }
 // Compare RGB and local luminance gradients. A small translation search
 // tolerates minor crop alignment differences; a penalty favors exact alignment.
-fn distance(a: &[u8], b: &[u8]) -> f32 {
-    let mut best=f32::INFINITY;
-    for dy in -2i32..=2 { for dx in -2i32..=2 {
-        let mut color=0u64; let mut edge=0u64; let mut n=0u64;
-        let lum=|p:&[u8], i:usize| -> i32 {
-            (77*p[i] as i32+150*p[i+1] as i32+29*p[i+2] as i32)/256
-        };
-        for y in 2..SIDE-2 { for x in 2..SIDE-2 {
-            let i=(y*SIDE+x)*CHANNELS;
-            let j=(((y as i32+dy) as usize)*SIDE+(x as i32+dx) as usize)*CHANNELS;
-            for c in 0..CHANNELS { color+=u64::from(a[i+c].abs_diff(b[j+c])); }
-            let ax=lum(a,i+CHANNELS)-lum(a,i-CHANNELS);
-            let bx=lum(b,j+CHANNELS)-lum(b,j-CHANNELS);
-            let ay=lum(a,i+SIDE*CHANNELS)-lum(a,i-SIDE*CHANNELS);
-            let by=lum(b,j+SIDE*CHANNELS)-lum(b,j-SIDE*CHANNELS);
-            edge+=(ax-bx).unsigned_abs() as u64+(ay-by).unsigned_abs() as u64;
-            n+=1;
-        }}
-        let rgb=color as f32/(n as f32*3.*255.);
-        let gradient=edge as f32/(n as f32*4.*255.);
-        let score=0.75*rgb+0.25*gradient+0.001*(dx.abs()+dy.abs()) as f32;
-        best=best.min(score);
-    }} best
+fn distance(a: &[u8], b: &[u8], dx:i32, dy:i32) -> f32 {
+    let mut color=0u64; let mut edge=0u64; let mut n=0u64;
+    let lum=|p:&[u8], i:usize| -> i32 {
+        (77*p[i] as i32+150*p[i+1] as i32+29*p[i+2] as i32)/256
+    };
+    for y in 2..SIDE-2 { for x in 2..SIDE-2 {
+        let i=(y*SIDE+x)*CHANNELS;
+        let j=(((y as i32+dy) as usize)*SIDE+(x as i32+dx) as usize)*CHANNELS;
+        for c in 0..CHANNELS { color+=u64::from(a[i+c].abs_diff(b[j+c])); }
+        let ax=lum(a,i+CHANNELS)-lum(a,i-CHANNELS);
+        let bx=lum(b,j+CHANNELS)-lum(b,j-CHANNELS);
+        let ay=lum(a,i+SIDE*CHANNELS)-lum(a,i-SIDE*CHANNELS);
+        let by=lum(b,j+SIDE*CHANNELS)-lum(b,j-SIDE*CHANNELS);
+        edge+=(ax-bx).unsigned_abs() as u64+(ay-by).unsigned_abs() as u64;
+        n+=1;
+    }}
+    let rgb=color as f32/(n as f32*3.*255.);
+    let gradient=edge as f32/(n as f32*4.*255.);
+    0.75*rgb+0.25*gradient+0.001*(dx.abs()+dy.abs()) as f32
 }
 fn rank(pixels: &[u8], templates: &[Template]) -> Vec<(String,f32)> {
     if pixels.len()!=SIDE*SIDE*CHANNELS { return Vec::new(); }
-    let mut best=BTreeMap::<String,f32>::new();
-    for t in templates { if t.pixels.len()!=pixels.len() { continue; }
-        let d=distance(pixels,&t.pixels);
-        best.entry(t.hero.clone()).and_modify(|v| *v=v.min(d)).or_insert(d);
+    // Screen every template at zero offset; refine only the best distinct heroes.
+    // This avoids 25 full comparisons per template on every captured frame.
+    let mut candidates=BTreeMap::<String,(usize,f32)>::new();
+    for (idx,t) in templates.iter().enumerate() {
+        if t.pixels.len()!=pixels.len() { continue; }
+        let d=distance(pixels,&t.pixels,0,0);
+        candidates.entry(t.hero.clone()).and_modify(|v| {if d<v.1 {*v=(idx,d)}}).or_insert((idx,d));
     }
-    let mut out: Vec<_>=best.into_iter().collect();
+    let mut ranked:Vec<_>=candidates.into_iter().collect();
+    ranked.sort_by(|a,b| a.1.1.total_cmp(&b.1.1).then_with(|| a.0.cmp(&b.0)));
+    for (_, (idx,score)) in ranked.iter_mut().take(4) {
+        for dy in -2..=2 { for dx in -2..=2 {
+            if dx==0 && dy==0 { continue; }
+            *score=score.min(distance(pixels,&templates[*idx].pixels,dx,dy));
+        }}
+    }
+    let mut out:Vec<_>=ranked.into_iter().map(|(hero,(_,score))|(hero,score)).collect();
     out.sort_by(|a,b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(&b.0))); out
 }
 impl ResultRow {
