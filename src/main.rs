@@ -78,6 +78,7 @@ fn portrait_source(r: &Region) -> bool {
     match r.kind.as_str() {
         "Friendly portrait" | "Enemy portrait" | "Enemy ultimate" => true,
         "Friendly ultimate" => r.name.trim().to_ascii_lowercase().starts_with("friendly ult"),
+        "Health" => r.name.trim().eq_ignore_ascii_case("Friendly Ult Ready 4"),
         _ => false,
     }
 }
@@ -220,7 +221,7 @@ impl eframe::App for App {
         if let Some(s) = notice { self.border_notice = s; }
         if let Some(e) = end { self.stop(); self.status = e; }
         egui::TopBottomPanel::top("header").show(ctx, |ui| {
-            ui.heading("VISOR LAB / Capture Studio"); ui.label("Prototype 0.8.0 · portrait recognition");
+            ui.heading("VISOR LAB / Capture Studio"); ui.label("Prototype 0.8.1 · portrait recognition");
         });
         egui::SidePanel::left("controls").default_width(240.0).show(ctx, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
