@@ -1,0 +1,314 @@
+{
+  "regions": [
+    {
+      "name": "Scoreboard Full",
+      "kind": "Scoreboard stat",
+      "rect": [
+        0.1628861,
+        0.13620763,
+        0.597249,
+        0.86443585
+      ]
+    },
+    {
+      "name": "Friendly 1 Stats",
+      "kind": "Scoreboard stat",
+      "rect": [
+        0.24070945,
+        0.17696267,
+        0.57191116,
+        0.23058772
+      ]
+    },
+    {
+      "name": "Friendly 2 Stats",
+      "kind": "Scoreboard stat",
+      "rect": [
+        0.24003378,
+        0.23702273,
+        0.5730453,
+        0.29064777
+      ]
+    },
+    {
+      "name": "Friendly 3 Stats ",
+      "kind": "Scoreboard stat",
+      "rect": [
+        0.2393581,
+        0.2992278,
+        0.5723697,
+        0.35285285
+      ]
+    },
+    {
+      "name": "Friendly 4 Stats",
+      "kind": "Scoreboard stat",
+      "rect": [
+        0.23868245,
+        0.35928786,
+        0.571694,
+        0.41291294
+      ]
+    },
+    {
+      "name": "Friendly 5 Stats",
+      "kind": "Scoreboard stat",
+      "rect": [
+        0.23921332,
+        0.41934794,
+        0.57222486,
+        0.47297293
+      ]
+    },
+    {
+      "name": "Friendly Ultimate 1",
+      "kind": "Friendly portrait",
+      "rect": [
+        0.21537161,
+        0.17481768,
+        0.23829632,
+        0.23166023
+      ]
+    },
+    {
+      "name": "Friendly Ultimate 5",
+      "kind": "Friendly portrait",
+      "rect": [
+        0.21469593,
+        0.4182754,
+        0.23943049,
+        0.47190046
+      ]
+    },
+    {
+      "name": "Friendly Ultimate 2",
+      "kind": "Friendly portrait",
+      "rect": [
+        0.2158301,
+        0.23595023,
+        0.23875481,
+        0.29279277
+      ]
+    },
+    {
+      "name": "Friendly Ultimate 3",
+      "kind": "Friendly portrait",
+      "rect": [
+        0.21575773,
+        0.29601032,
+        0.23868242,
+        0.35285288
+      ]
+    },
+    {
+      "name": "Friendly Ultimate 4",
+      "kind": "Friendly portrait",
+      "rect": [
+        0.21628861,
+        0.3571428,
+        0.23800676,
+        0.41398537
+      ]
+    },
+    {
+      "name": "Enemy Stats 1",
+      "kind": "Scoreboard stat",
+      "rect": [
+        0.23829632,
+        0.552338,
+        0.57191116,
+        0.6102531
+      ]
+    },
+    {
+      "name": "Enemy Stats 2",
+      "kind": "Scoreboard stat",
+      "rect": [
+        0.23822393,
+        0.61132556,
+        0.5718388,
+        0.66924065
+      ]
+    },
+    {
+      "name": "Enemy Stats 3",
+      "kind": "Scoreboard stat",
+      "rect": [
+        0.23694497,
+        0.6746031,
+        0.5705598,
+        0.72715575
+      ]
+    },
+    {
+      "name": "Enemy Stats 4",
+      "kind": "Scoreboard stat",
+      "rect": [
+        0.23747586,
+        0.7325182,
+        0.57109076,
+        0.7904333
+      ]
+    },
+    {
+      "name": "Enemy Stats 5",
+      "kind": "Scoreboard stat",
+      "rect": [
+        0.23740347,
+        0.7957957,
+        0.5710183,
+        0.8537108
+      ]
+    },
+    {
+      "name": "Enemy Portrait 1",
+      "kind": "Enemy portrait",
+      "rect": [
+        0.18038127,
+        0.54912055,
+        0.21416505,
+        0.60918057
+      ]
+    },
+    {
+      "name": "Enemy Portrait 2",
+      "kind": "Enemy portrait",
+      "rect": [
+        0.18091215,
+        0.61132556,
+        0.21348937,
+        0.6713856
+      ]
+    },
+    {
+      "name": "Enemy Portrait 3",
+      "kind": "Enemy portrait",
+      "rect": [
+        0.1802365,
+        0.67353064,
+        0.21402028,
+        0.73359066
+      ]
+    },
+    {
+      "name": "Enemy Portrait 4",
+      "kind": "Enemy portrait",
+      "rect": [
+        0.18016411,
+        0.7335907,
+        0.21394789,
+        0.79365075
+      ]
+    },
+    {
+      "name": "Enemy Portrait 5",
+      "kind": "Enemy portrait",
+      "rect": [
+        0.18069498,
+        0.79472333,
+        0.21327221,
+        0.85371083
+      ]
+    },
+    {
+      "name": "Objective",
+      "kind": "Objective",
+      "rect": [
+        0.3909266,
+        0.018232517,
+        0.6147442,
+        0.15658516
+      ]
+    },
+    {
+      "name": "Kill Feed",
+      "kind": "Kill feed",
+      "rect": [
+        0.81020755,
+        0.019305019,
+        0.9990347,
+        0.26061776
+      ]
+    },
+    {
+      "name": "Player Health",
+      "kind": "Health",
+      "rect": [
+        0.015685327,
+        0.7904333,
+        0.22321427,
+        0.9513084
+      ]
+    },
+    {
+      "name": "Player Abilities",
+      "kind": "Other",
+      "rect": [
+        0.70402986,
+        0.79579574,
+        0.862693,
+        0.9684684
+      ]
+    },
+    {
+      "name": "Player Ammo",
+      "kind": "Other",
+      "rect": [
+        0.85726345,
+        0.8397683,
+        0.98274606,
+        0.94701844
+      ]
+    },
+    {
+      "name": "Friendly Portrait 1",
+      "kind": "Friendly portrait",
+      "rect": [
+        0.18038127,
+        0.17481767,
+        0.21416505,
+        0.23166023
+      ]
+    },
+    {
+      "name": "Friendly Portrait 2",
+      "kind": "Friendly portrait",
+      "rect": [
+        0.18030888,
+        0.23595023,
+        0.21409264,
+        0.2927928
+      ]
+    },
+    {
+      "name": "Friendly Portrait 3",
+      "kind": "Friendly portrait",
+      "rect": [
+        0.18083976,
+        0.29708278,
+        0.21462356,
+        0.35392535
+      ]
+    },
+    {
+      "name": "Friendly Portrait 4",
+      "kind": "Friendly portrait",
+      "rect": [
+        0.1801641,
+        0.35928786,
+        0.21394789,
+        0.41613042
+      ]
+    },
+    {
+      "name": "Friendly Portrait 5",
+      "kind": "Friendly portrait",
+      "rect": [
+        0.18009171,
+        0.4193479,
+        0.21387547,
+        0.47619048
+      ]
+    }
+  ]
+}
