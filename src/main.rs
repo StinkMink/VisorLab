@@ -112,6 +112,19 @@ impl Default for App {
     }
 }
 impl App {
+    fn diagnostic_report(&self) -> String {
+        let mut out = format!("Visor Lab 0.8.2 recognition diagnostics\nProfile: {}\nDataset: {}\n{}\nMax distance: {:.3} | Min margin: {:.3} | Stable samples: {}\nLive recognition: {}\n", self.profile_path, self.portrait_path, self.recognition_status, self.max_distance, self.min_margin, self.stable_samples, self.recognition_enabled);
+        for (i, r) in self.regions.iter().enumerate().filter(|(_,r)| portrait_source(r)) {
+            out.push_str(&format!("\n{} [{}] rect {:?}\n", r.name.trim(), r.kind, r.rect));
+            if let Some(row) = self.recognition_rows.get(&i) {
+                out.push_str(&format!("Stable: {} | {}\n", row.stable.as_deref().unwrap_or("Unknown"), row.reason));
+                if let Some((n,d)) = &row.best { out.push_str(&format!("Best: {n} {d:.4}\n")); }
+                if let Some((n,d)) = &row.second { out.push_str(&format!("Next: {n} {d:.4}\n")); }
+                if let (Some((_,a)),Some((_,b))) = (&row.best,&row.second) { out.push_str(&format!("Observed margin: {:.4}\n", b-a)); }
+            } else { out.push_str("No observation\n"); }
+        }
+        out
+    }
     fn reload_portraits(&mut self) {
         if let Some(db) = &self.hero_db {
             match recognition::load(std::path::Path::new(&self.portrait_path), db) {
@@ -221,7 +234,7 @@ impl eframe::App for App {
         if let Some(s) = notice { self.border_notice = s; }
         if let Some(e) = end { self.stop(); self.status = e; }
         egui::TopBottomPanel::top("header").show(ctx, |ui| {
-            ui.heading("VISOR LAB / Capture Studio"); ui.label("Prototype 0.8.1 · portrait recognition");
+            ui.heading("VISOR LAB / Capture Studio"); ui.label("Prototype 0.8.2 · recognition diagnostics");
         });
         egui::SidePanel::left("controls").default_width(240.0).show(ctx, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
@@ -262,7 +275,10 @@ impl eframe::App for App {
             ui.add(egui::Slider::new(&mut self.max_distance, 0.0..=1.0).text("Max distance"));
             ui.add(egui::Slider::new(&mut self.min_margin, 0.0..=1.0).text("Min margin"));
             ui.add(egui::Slider::new(&mut self.stable_samples, 1..=10).text("Stable samples"));
-            ui.label("Ultimate-read crops are reused. Lower distance is better.");
+            ui.label("Lower distance is better. Margin compares distinct heroes.");
+            if ui.button("Copy recognition diagnostics").clicked() {
+                ctx.copy_text(self.diagnostic_report());
+            }
             if self.recognition_enabled {
                 let sources = self.regions.iter().filter(|r| portrait_source(r)).count();
                 ui.label(format!("Portrait sources: {sources}"));
@@ -273,7 +289,7 @@ impl eframe::App for App {
                         if let Some(row) = self.recognition_rows.get(&i) {
                             let best = row.best.as_ref().map(|(n,d)| format!("{n} {d:.3}")).unwrap_or_else(|| "none".into());
                             let second = row.second.as_ref().map(|(n,d)| format!("{n} {d:.3}")).unwrap_or_else(|| "none".into());
-                            ui.label(format!("{}: {} | best {} | next {} | {}", region.name.trim(), row.stable.as_deref().unwrap_or("Unknown"), best, second, if row.accepted { "accepted sample" } else { "rejected sample" }));
+                            ui.label(format!("{}: {} | best {} | next {} | {}", region.name.trim(), row.stable.as_deref().unwrap_or("Unknown"), best, second, row.reason));
                         } else { ui.label(format!("{}: waiting for frame", region.name.trim())); }
                     }
                 });
@@ -470,7 +486,7 @@ impl eframe::App for App {
                     ui.add(egui::Image::new((t.id(), crop*factor)).uv(uv));
                     if self.recognition_enabled {
                         if let Some(row) = self.selected.and_then(|i| self.recognition_rows.get(&i)) {
-                            ui.label(format!("Confirmed: {} · {}", row.stable.as_deref().unwrap_or("Unknown"), if row.accepted { "accepted sample" } else { "rejected sample" }));
+                            ui.label(format!("Confirmed: {} · {}", row.stable.as_deref().unwrap_or("Unknown"), row.reason));
                             if let Some((name, distance)) = &row.best { ui.label(format!("Best: {name} · distance {distance:.3}")); }
                             if let Some((name, distance)) = &row.second { ui.label(format!("Runner-up: {name} · distance {distance:.3}")); }
                         }
