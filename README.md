@@ -1,16 +1,22 @@
-# Visor Lab 0.6.0
-
-Windows capture and region editing prototype with an external hero metadata database.
+# Visor Lab 0.8.0 — Dataset ZIP loader (source prototype)
 
 ## Build
-Install Rust and Microsoft C++ Build Tools on Windows. From the repository root run `cargo run --release`. The Windows capture backend requires a compatible Windows version. This release has not been compiled or tested on Windows.
+Install stable Rust (MSVC) and Microsoft C++ Build Tools on Windows. From the extracted project directory:
 
-## Hero database
-The app loads `data/hero-metadata.json` at startup relative to the working directory. Edit the path in the sidebar and click Load / reload database to use another file. Failed reloads retain the previous database. Format version 1 is supported. The hero selector displays ultimate names, costs and passive charge rates. D.VA and D.MON pilot entries remain separate. Replace the JSON to update metadata without rebuilding the app.
+```powershell
+cargo test
+cargo build --release
+.\target\release\visor-lab.exe
+```
 
-The database is for metadata only; automatic hero recognition and ultimate tracking are not implemented in this release. Portrait matching and OCR integration remain future work.
+Run from the project directory so relative paths resolve. Windows Graphics Capture requires a compatible Windows version. This prototype has not been compiled or tested on Windows.
 
-## Capture and regions
-Start Overwatch and start the game preview. Freeze the current frame or use the delayed scoreboard capture. Draw regions or select existing regions to move, resize, duplicate and distribute them. Save and load profiles explicitly. Existing 0.5.0 profiles remain compatible. Borderless capture is optional and depends on Windows permissions. Minimized or exclusive-fullscreen games may stop updating.
+## Dataset
+The loader reads `Dataset/CharacterDatabase-filtered.zip` directly, using the `manifest.json` sample labels and image paths. It does not extract files or change the archive. Copy the archive from the repository's `Dataset` folder into this project's `Dataset` folder before running; the binary archive is not bundled in this particular source package. The corrected hero metadata remains in `data/hero-metadata.json`.
 
-Run `cargo test` to check database parsing and validation.
+At startup the app attempts to load the dataset. Use Load / reload portraits after replacing it. The path field also supports the legacy `data/portraits/<exact hero key>/*.png` directory. The status reports loaded templates and distinct heroes, and warnings for unknown labels or unreadable images. Recognition requires at least two distinct labels. No live recognition is enabled automatically.
+
+## Recognition
+Start Overwatch, start preview, freeze a scoreboard frame and draw Friendly portrait or Enemy portrait regions. Save the profile. Enable live recognition and resume preview. Select a region to inspect best and runner-up distances. Lower distance is better; tune max distance, minimum margin and stable samples against real captures. Recognition is grayscale 32×32 mean absolute error, not a trained classifier. A label must match an exact metadata key. UI scaling, crop framing and visual effects can affect accuracy. D.Va and D.Mon pilot forms are separate labels. No ultimate-charge tracking yet.
+
+Dataset Studio and Hero Editor remain separate tools. No GitHub changes were made for this milestone.

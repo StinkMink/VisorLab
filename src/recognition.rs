@@ -1,0 +1,141 @@
+//! Offline portrait templates and conservative per-region recognition.
+use std::{collections::BTreeMap, fs, io::Read, path::Path};
+use crate::hero_db::HeroDatabase;
+const SIDE: usize = 32;
+#[derive(Clone)]
+pub struct Template { pub hero: String, pixels: Vec<u8> }
+#[derive(Clone, Debug, Default)]
+pub struct ResultRow { pub best: Option<(String, f32)>, pub second: Option<(String, f32)>, pub accepted: bool, pub stable: Option<String>, pending: Option<String>, streak: u32, misses: u32 }
+
+/// Input is tightly packed RGBA, rect is normalized to the full frame.
+pub fn crop(rgba: &[u8], w: usize, h: usize, r: [f32; 4]) -> Option<Vec<u8>> {
+    if w == 0 || h == 0 || rgba.len() != w.checked_mul(h)?.checked_mul(4)? ||
+        !r.iter().all(|v| v.is_finite() && *v >= 0.0 && *v <= 1.0) || r[2] <= r[0] || r[3] <= r[1] { return None; }
+    let mut out = Vec::with_capacity(SIDE * SIDE);
+    for y in 0..SIDE { for x in 0..SIDE {
+        let sx = (((r[0] as f64 + (r[2]-r[0]) as f64 * (x as f64+0.5)/SIDE as f64)*w as f64) as usize).min(w-1);
+        let sy = (((r[1] as f64 + (r[3]-r[1]) as f64 * (y as f64+0.5)/SIDE as f64)*h as f64) as usize).min(h-1);
+        let i=(sy*w+sx)*4;
+        out.push(((77*rgba[i] as u32+150*rgba[i+1] as u32+29*rgba[i+2] as u32+128)>>8) as u8);
+    }} Some(out)
+}
+/// Each immediate subdirectory must exactly match a metadata key. PNG files
+/// are cropped portraits, not full scoreboard screenshots. Alpha is ignored.
+pub fn load(dir: &Path, db: &HeroDatabase) -> Result<(Vec<Template>, Vec<String>), String> {
+    if dir.is_file() { return load_archive(dir, db); }
+    let mut templates = Vec::new(); let mut warnings = Vec::new();
+    let mut dirs: Vec<_> = fs::read_dir(dir).map_err(|e| format!("{}: {e}",dir.display()))?.collect::<Result<_,_>>().map_err(|e| e.to_string())?;
+    dirs.sort_by_key(|e| e.file_name());
+    for entry in dirs {
+        let path=entry.path(); if !path.is_dir() { continue; }
+        let name=entry.file_name().to_string_lossy().into_owned();
+        if !db.heroes.contains_key(&name) { warnings.push(format!("Unknown hero folder: {name}")); continue; }
+        let mut files: Vec<_> = fs::read_dir(&path).map_err(|e| e.to_string())?.collect::<Result<_,_>>().map_err(|e| e.to_string())?;
+        files.sort_by_key(|e| e.file_name());
+        for file in files {
+            let p=file.path(); if !p.extension().and_then(|s| s.to_str()).map_or(false, |s| s.eq_ignore_ascii_case("png")) { continue; }
+            let image = match image::open(&p) { Ok(i) => i.to_rgba8(), Err(e) => { warnings.push(format!("{}: {e}",p.display())); continue; } };
+            if let Some(pixels)=crop(image.as_raw(),image.width() as usize,image.height() as usize,[0.,0.,1.,1.]) { templates.push(Template {hero:name.clone(),pixels}); }
+        }
+    }
+    Ok((templates,warnings))
+}
+fn rank(pixels: &[u8], templates: &[Template]) -> Vec<(String,f32)> {
+    if pixels.len()!=SIDE*SIDE { return Vec::new(); }
+    let mut best=BTreeMap::<String,f32>::new();
+    for t in templates { if t.pixels.len()!=pixels.len() { continue; }
+        let sum: u64=pixels.iter().zip(&t.pixels).map(|(&a,&b)| u64::from(a.abs_diff(b))).sum();
+        let d=sum as f32/(pixels.len() as f32*255.0);
+        best.entry(t.hero.clone()).and_modify(|v| *v=v.min(d)).or_insert(d);
+    }
+    let mut out: Vec<_>=best.into_iter().collect();
+    out.sort_by(|a,b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(&b.0))); out
+}
+impl ResultRow {
+    pub fn observe(&mut self, pixels: &[u8], templates: &[Template], max: f32, margin: f32, required: u32) {
+        let ranked=rank(pixels,templates);
+        self.best=ranked.first().cloned(); self.second=ranked.get(1).cloned();
+        self.accepted=match (&self.best,&self.second) {
+            (Some((_,a)),Some((_,b))) => max.is_finite() && margin.is_finite() && max>=0. && max<=1. && margin>=0. && *a<=max && *b>*a && b-a>=margin,
+            _ => false,
+        };
+        if self.accepted {
+            let hero=self.best.as_ref().unwrap().0.clone(); self.misses=0;
+            if self.pending.as_ref()==Some(&hero) { self.streak=self.streak.saturating_add(1); }
+            else { self.pending=Some(hero); self.streak=1; }
+            if self.streak>=required.max(1) { self.stable=self.pending.clone(); }
+        } else {
+            self.pending=None; self.streak=0; self.misses=self.misses.saturating_add(1);
+            // Do not leave stale labels visible indefinitely.
+            if self.misses>=required.max(1) { self.stable=None; }
+        }
+    }
+}
+#[cfg(test)] mod tests {
+    use super::*;
+    #[test] fn crop_validates_and_samples() {
+        assert!(crop(&[],0,0,[0.,0.,1.,1.]).is_none());
+        assert!(crop(&[0;4],1,1,[0.,0.,f32::NAN,1.]).is_none());
+        let p=crop(&[255,0,0,255],1,1,[0.,0.,1.,1.]).unwrap(); assert!(p.iter().all(|&x| x==77));
+    }
+    #[test] fn decisions_require_margin_and_stability() {
+        let mut t=vec![Template{hero:"Ana".into(),pixels:vec![0;1024]},Template{hero:"Ashe".into(),pixels:vec![255;1024]}];
+        let mut r=ResultRow::default(); r.observe(&[0;1024],&t,0.1,0.1,2); assert!(r.stable.is_none());
+        r.observe(&[0;1024],&t,0.1,0.1,2); assert_eq!(r.stable.as_deref(),Some("Ana"));
+        t[1].pixels=vec![0;1024]; r.observe(&[0;1024],&t,0.1,0.,2); assert!(!r.accepted);
+        r.observe(&[0;1024],&t,0.1,0.,2); assert!(r.stable.is_none());
+    }
+}
+
+// Dataset Studio export: manifest labels, not filenames or OCR, are authoritative.
+#[derive(serde::Deserialize)]
+struct DatasetManifest {
+    format_version: u32,
+    samples: Vec<DatasetSample>,
+}
+#[derive(serde::Deserialize)]
+struct DatasetSample { label: String, image: String }
+
+/// Read a Dataset Studio ZIP directly, without extracting or modifying it.
+/// Unknown labels and damaged images are reported and skipped.
+pub fn load_archive(path: &Path, db: &HeroDatabase) -> Result<(Vec<Template>, Vec<String>), String> {
+    let file = fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut zip = zip::ZipArchive::new(file).map_err(|e| format!("Invalid dataset ZIP: {e}"))?;
+    let manifest: DatasetManifest = {
+        let entry = zip.by_name("manifest.json").map_err(|e| format!("Missing manifest.json: {e}"))?;
+        if entry.size() > 8 * 1024 * 1024 { return Err("Dataset manifest too large".into()); }
+        serde_json::from_reader(entry).map_err(|e| format!("Invalid dataset manifest: {e}"))?
+    };
+    if manifest.format_version != 1 { return Err(format!("Unsupported dataset format {}", manifest.format_version)); }
+    let mut templates = Vec::new();
+    let mut warnings = Vec::new();
+    for sample in manifest.samples {
+        if !db.heroes.contains_key(&sample.label) {
+            warnings.push(format!("Unknown hero label: {}", sample.label)); continue;
+        }
+        // Only accept simple relative PNG paths under portraits/.
+        let name = &sample.image;
+        if !name.starts_with("portraits/") || !name.ends_with(".png") || name.contains('\\')
+            || name.split('/').any(|part| part.is_empty() || part == "." || part == "..") {
+            warnings.push(format!("Invalid image path: {name}")); continue;
+        }
+        let image = (|| -> Result<Vec<u8>, String> {
+            let mut entry = zip.by_name(name).map_err(|e| e.to_string())?;
+            if entry.size() > 16 * 1024 * 1024 { return Err("image too large".into()); }
+            let mut bytes = Vec::new();
+            entry.by_ref().take(16 * 1024 * 1024 + 1).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+            if bytes.len() > 16 * 1024 * 1024 { return Err("image too large".into()); }
+            let mut reader = image::ImageReader::with_format(std::io::Cursor::new(bytes), image::ImageFormat::Png);
+            let mut limits = image::Limits::default();
+            limits.max_image_width = Some(4096); limits.max_image_height = Some(4096);
+            reader.limits(limits);
+            let img = reader.decode().map_err(|e| e.to_string())?.to_rgba8();
+            crop(img.as_raw(), img.width() as usize, img.height() as usize, [0.,0.,1.,1.]).ok_or_else(|| "invalid image dimensions".into())
+        })();
+        match image {
+            Ok(pixels) => templates.push(Template { hero: sample.label, pixels }),
+            Err(e) => warnings.push(format!("{name}: {e}")),
+        }
+    }
+    Ok((templates, warnings))
+}
