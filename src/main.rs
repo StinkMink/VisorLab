@@ -72,7 +72,15 @@ fn request_borderless() -> Result<(), String> {
 struct Region { name: String, kind: String, rect: [f32; 4] }
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Profile { regions: Vec<Region> }
-const KINDS: [&str; 8] = ["Friendly portrait", "Enemy portrait", "Friendly ultimate", "Scoreboard stat", "Kill feed", "Health", "Objective", "Other"];
+const KINDS: [&str; 9] = ["Friendly portrait", "Enemy portrait", "Friendly ultimate", "Enemy ultimate", "Scoreboard stat", "Kill feed", "Health", "Objective", "Other"];
+// Reuse ultimate-read crops; never treat a full statistics row as a portrait.
+fn portrait_source(r: &Region) -> bool {
+    match r.kind.as_str() {
+        "Friendly portrait" | "Enemy portrait" | "Enemy ultimate" => true,
+        "Friendly ultimate" => r.name.trim().to_ascii_lowercase().starts_with("friendly ult"),
+        _ => false,
+    }
+}
 #[derive(Clone, Copy, PartialEq)]
 enum Handle { Move, Left, Right, Top, Bottom, TopLeft, TopRight, BottomLeft, BottomRight }
 #[derive(Clone, Copy)]
@@ -94,7 +102,7 @@ impl Default for App {
         status: "Waiting for Overwatch.exe".into(), interval_ms: 500, borderless: false, border_notice: String::new(), regions: Vec::new(), selected: None,
         region_name: "New region".into(), kind: KINDS[0].into(), frozen: false, freeze_at: None, freeze_delay: 5, drawing: false, drag_start: None,
         edit_drag: None, copies: 4, axis: 0, step_x: 0.05, step_y: 0.0, prefix: "".into(), start_number: 1,
-        profile_path: "visor-profile.json".into(), editor_status: String::new(),
+        profile_path: "data/visor-profile.json".into(), editor_status: String::new(),
         recognition_enabled: false, portrait_path: "Dataset/CharacterDatabase-filtered.zip".into(), templates: Vec::new(),
         recognition_status: "Load the bundled dataset ZIP to begin".into(), recognition_rows: BTreeMap::new(),
         recognition_signature: String::new(), max_distance: 0.18, min_margin: 0.04, stable_samples: 3 };
@@ -189,7 +197,7 @@ impl eframe::App for App {
                         let signature = format!("{}|{}|{}|{}", serde_json::to_string(&self.regions).unwrap_or_default(), self.max_distance, self.min_margin, self.stable_samples);
                         if signature != self.recognition_signature { self.recognition_rows.clear(); self.recognition_signature = signature; }
                         for (i, r) in self.regions.iter().enumerate() {
-                            if r.kind != "Friendly portrait" && r.kind != "Enemy portrait" { continue; }
+                            if !portrait_source(r) { continue; }
                             if let Some(pixels) = recognition::crop(&f.rgba, f.width, f.height, r.rect) {
                                 self.recognition_rows.entry(i).or_default().observe(&pixels, &self.templates, self.max_distance, self.min_margin, self.stable_samples);
                             } else { self.recognition_rows.remove(&i); }
@@ -253,7 +261,22 @@ impl eframe::App for App {
             ui.add(egui::Slider::new(&mut self.max_distance, 0.0..=1.0).text("Max distance"));
             ui.add(egui::Slider::new(&mut self.min_margin, 0.0..=1.0).text("Min margin"));
             ui.add(egui::Slider::new(&mut self.stable_samples, 1..=10).text("Stable samples"));
-            ui.label("Lower distance is better. Calibrate using real scoreboard crops.");
+            ui.label("Ultimate-read crops are reused. Lower distance is better.");
+            if self.recognition_enabled {
+                let sources = self.regions.iter().filter(|r| portrait_source(r)).count();
+                ui.label(format!("Portrait sources: {sources}"));
+                if sources == 0 { ui.colored_label(egui::Color32::YELLOW, "No portrait sources mapped"); }
+                if self.templates.is_empty() { ui.colored_label(egui::Color32::YELLOW, "No portrait templates loaded"); }
+                egui::CollapsingHeader::new("Live hero detection").default_open(true).show(ui, |ui| {
+                    for (i, region) in self.regions.iter().enumerate().filter(|(_, r)| portrait_source(r)) {
+                        if let Some(row) = self.recognition_rows.get(&i) {
+                            let best = row.best.as_ref().map(|(n,d)| format!("{n} {d:.3}")).unwrap_or_else(|| "none".into());
+                            let second = row.second.as_ref().map(|(n,d)| format!("{n} {d:.3}")).unwrap_or_else(|| "none".into());
+                            ui.label(format!("{}: {} | best {} | next {} | {}", region.name.trim(), row.stable.as_deref().unwrap_or("Unknown"), best, second, if row.accepted { "accepted sample" } else { "rejected sample" }));
+                        } else { ui.label(format!("{}: waiting for frame", region.name.trim())); }
+                    }
+                });
+            }
             ui.separator();
             ui.heading("Capture controls");
             let active = self.stop.is_some();
@@ -385,7 +408,7 @@ impl eframe::App for App {
                     let color = if self.selected == Some(i) { egui::Color32::YELLOW } else { egui::Color32::LIGHT_GREEN };
                     painter.rect_stroke(rr, 0.0, egui::Stroke::new(2.0, color));
                     painter.text(rr.left_top(), egui::Align2::LEFT_BOTTOM, &r.name, egui::FontId::proportional(13.0), color);
-                    if self.recognition_enabled && (r.kind == "Friendly portrait" || r.kind == "Enemy portrait") {
+                    if self.recognition_enabled && portrait_source(r) {
                         if let Some(row) = self.recognition_rows.get(&i) {
                             let label = row.stable.as_deref().unwrap_or("Unknown");
                             painter.text(rr.left_bottom(), egui::Align2::LEFT_TOP, label, egui::FontId::proportional(14.0), egui::Color32::WHITE);
