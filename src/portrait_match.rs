@@ -79,3 +79,48 @@ mod tests {
         assert!(accepted(&matches, 0.2, 0.05).is_none());
     }
 }
+
+/// A conservative decision with the best and runner-up retained for preview.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Decision {
+    pub best: Option<Match>,
+    pub runner_up: Option<Match>,
+    pub accepted: bool,
+}
+
+/// Rank once and retain diagnostic scores even when the result is rejected.
+/// A single known hero cannot establish a margin against another hero.
+pub fn decide(crop: &[u8], references: &[Portrait], max_distance: f32, min_margin: f32) -> Decision {
+    let matches = rank(crop, references);
+    let accepted = matches.len() >= 2 && accepted(&matches, max_distance, min_margin).is_some();
+    Decision { best: matches.first().cloned(), runner_up: matches.get(1).cloned(), accepted }
+}
+
+#[cfg(test)]
+mod decision_tests {
+    use super::*;
+    #[test]
+    fn unknown_and_single_hero_are_not_accepted() {
+        assert!(!decide(&[], &[], 0.1, 0.05).accepted);
+        let refs = vec![Portrait { hero: "A".into(), pixels: vec![0] }];
+        assert!(!decide(&[0], &refs, 0.1, 0.05).accepted);
+    }
+    #[test]
+    fn ambiguous_result_keeps_diagnostics() {
+        let refs = vec![
+            Portrait { hero: "A".into(), pixels: vec![0] },
+            Portrait { hero: "B".into(), pixels: vec![0] },
+        ];
+        let d = decide(&[0], &refs, 0.1, 0.05);
+        assert!(!d.accepted);
+        assert!(d.best.is_some() && d.runner_up.is_some());
+    }
+    #[test]
+    fn clear_result_is_accepted() {
+        let refs = vec![
+            Portrait { hero: "A".into(), pixels: vec![0] },
+            Portrait { hero: "B".into(), pixels: vec![255] },
+        ];
+        assert!(decide(&[0], &refs, 0.1, 0.05).accepted);
+    }
+}
